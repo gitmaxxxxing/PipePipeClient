@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.preference.PreferenceManager
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.core.Flowable
+import io.reactivex.rxjava3.functions.BiFunction
 import io.reactivex.rxjava3.functions.Function4
 import io.reactivex.rxjava3.processors.BehaviorProcessor
 import io.reactivex.rxjava3.schedulers.Schedulers
@@ -37,13 +38,21 @@ class FeedViewModel(
         .startWithItem(initialShowPlayedItems)
         .distinctUntilChanged()
 
+    /** Emits to re-query the streams from the database, e.g. after their state changed. */
+    private val refreshStreamsTrigger = BehaviorProcessor.createDefault(Unit)
+    private val showPlayedItemsFlowable = Flowable.combineLatest(
+        toggleShowPlayedItemsFlowable,
+        refreshStreamsTrigger,
+        BiFunction { showPlayedItems: Boolean, _: Unit -> showPlayedItems }
+    )
+
     private val mutableStateLiveData = MutableLiveData<FeedState>()
     val stateLiveData: LiveData<FeedState> = mutableStateLiveData
 
     private var combineDisposable = Flowable
         .combineLatest(
             FeedEventManager.events(),
-            toggleShowPlayedItemsFlowable,
+            showPlayedItemsFlowable,
             feedDatabaseManager.notLoadedCount(groupId),
             feedDatabaseManager.oldestSubscriptionUpdate(groupId),
 
@@ -102,6 +111,10 @@ class FeedViewModel(
 
     fun togglePlayedItems(showPlayedItems: Boolean) {
         toggleShowPlayedItems.onNext(showPlayedItems)
+    }
+
+    fun refreshStreams() {
+        refreshStreamsTrigger.onNext(Unit)
     }
 
     fun saveShowPlayedItemsToPreferences(showPlayedItems: Boolean) =

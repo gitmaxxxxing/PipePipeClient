@@ -12,6 +12,12 @@
 <string name="later">Later</string>
 <string name="open_in_browser">Open in browser</string>
 <string name="mark_as_watched">Mark as watched</string>
+<string name="mark_all_as_watched">Mark all as watched</string>
+<plurals name="mark_as_watched_confirm">
+    <item quantity="one">Mark %d video as watched?</item>
+    <item quantity="other">Mark %d videos as watched?</item>
+</plurals>
+<string name="mark_as_watched_history_disabled">Watch history is disabled, so videos cannot be marked as watched</string>
 <string name="open_in_popup_mode">Open in popup mode</string>
 <string name="open_with">Open with</string>
 <string name="share">Share</string>

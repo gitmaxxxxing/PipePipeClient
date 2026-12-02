@@ -139,6 +139,36 @@ public class HistoryRecordManager {
         })).subscribeOn(Schedulers.io());
     }
 
+    /**
+     * Marks several streams that are already stored in the database (e.g. feed items) as
+     * watched, in a single transaction. Unlike {@link #markAsWatched(StreamInfoItem)} this never
+     * goes to the network: streams with an unknown duration get a progress of 0, which together
+     * with the history entry is enough for the feed to treat them as watched.
+     *
+     * @see FeedDAO#getLiveOrNotPlayedStreams
+     * @param streams the streams to mark as watched; they must have a valid {@code uid}
+     * @return a Single emitting whether the streams were marked (false if history is disabled)
+     */
+    public Single<Boolean> markAsWatched(@NonNull final List<StreamEntity> streams) {
+        if (!isStreamHistoryEnabled()) {
+            return Single.just(false);
+        }
+
+        final OffsetDateTime currentTime = OffsetDateTime.now(ZoneOffset.UTC);
+        return Single.fromCallable(() -> database.runInTransaction(() -> {
+            for (final StreamEntity stream : streams) {
+                final long streamId = stream.getUid();
+                streamStateTable.upsert(new StreamStateEntity(
+                        streamId, Math.max(stream.getDuration(), 0) * 1000));
+                if (streamHistoryTable.getLatestEntry(streamId) == null) {
+                    // never actually viewed: add history entry but with 0 views
+                    streamHistoryTable.insert(new StreamHistoryEntity(streamId, currentTime, 0));
+                }
+            }
+            return true;
+        })).subscribeOn(Schedulers.io());
+    }
+
     public Maybe<Long> onViewed(final StreamInfo info) {
         if (!isStreamHistoryEnabled()) {
             return Maybe.empty();

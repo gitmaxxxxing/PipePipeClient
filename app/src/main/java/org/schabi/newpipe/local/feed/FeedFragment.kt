@@ -36,6 +36,7 @@ import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
 import androidx.annotation.Nullable
@@ -60,6 +61,7 @@ import io.reactivex.rxjava3.schedulers.Schedulers
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
 import org.schabi.newpipe.database.feed.model.FeedGroupEntity
+import org.schabi.newpipe.database.stream.model.StreamEntity
 import org.schabi.newpipe.database.subscription.SubscriptionEntity
 import org.schabi.newpipe.databinding.FragmentFeedBinding
 import org.schabi.newpipe.databinding.PlaylistControlBinding
@@ -79,6 +81,7 @@ import org.schabi.newpipe.ktx.animateHideRecyclerViewAllowingScrolling
 import org.schabi.newpipe.ktx.slideUp
 import org.schabi.newpipe.local.feed.item.StreamItem
 import org.schabi.newpipe.local.feed.service.FeedLoadService
+import org.schabi.newpipe.local.history.HistoryRecordManager
 import org.schabi.newpipe.local.subscription.SubscriptionManager
 import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
@@ -252,7 +255,7 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
         super.onResume()
         updateRelativeTimeViews()
         selectionToolbar = SelectionToolbar.bind(
-            activity, R.menu.menu_stream_selection, selection, ::onSelectionAction
+            activity, R.menu.menu_feed_selection, selection, ::onSelectionAction
         )
 
         if (updateListViewModeOnResume) {
@@ -371,6 +374,15 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
         when (item.itemId) {
             R.id.action_selection_select_all -> selection.selectAll(shownKeys)
             R.id.action_selection_invert -> selection.invert(shownKeys)
+            R.id.action_selection_mark_as_watched -> {
+                // includes selected items currently hidden by the search filter, like the
+                // other actions
+                confirmMarkAsWatched(
+                    originalItems
+                        .filter { selection.isSelected(it.streamWithState.stream.uid) }
+                        .map { it.streamWithState.stream }
+                )
+            }
             else -> {
                 // in the order they are shown, including ones hidden by the search filter
                 val streams = originalItems
@@ -384,6 +396,51 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
             }
         }
         return true
+    }
+
+    private fun confirmMarkAsWatched(streams: List<StreamEntity>) {
+        if (streams.isEmpty()) {
+            return
+        }
+
+        AlertDialog.Builder(requireContext())
+            .setMessage(
+                resources.getQuantityString(
+                    R.plurals.mark_as_watched_confirm, streams.size, streams.size
+                )
+            )
+            .setPositiveButton(R.string.mark_as_watched) { _, _ -> markAsWatched(streams) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun markAsWatched(streams: List<StreamEntity>) {
+        disposables.add(
+            HistoryRecordManager(requireContext())
+                .markAsWatched(streams)
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(
+                    { marked ->
+                        if (marked) {
+                            selection.exit()
+                            // re-query the feed so that newly watched items get hidden
+                            viewModel.refreshStreams()
+                        } else {
+                            Toast.makeText(
+                                requireContext(),
+                                R.string.mark_as_watched_history_disabled,
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    { throwable ->
+                        ErrorUtil.showSnackbar(
+                            this,
+                            ErrorInfo(throwable, UserAction.SOMETHING_ELSE, "Marking streams as watched")
+                        )
+                    }
+                )
+        )
     }
 
     // Add method to create PlayQueue from feed items
@@ -436,6 +493,13 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
             updateTogglePlayedItemsButton(item)
             viewModel.togglePlayedItems(showPlayedItems)
             viewModel.saveShowPlayedItemsToPreferences(showPlayedItems)
+        } else if (item.itemId == R.id.menu_item_feed_mark_all_as_watched) {
+            // everything currently shown, i.e. only the search results while filtering
+            confirmMarkAsWatched(
+                (if (isFilterEnabled) filteredItems else originalItems)
+                    .map { it.streamWithState.stream }
+            )
+            return true
         } else if (item.itemId == R.id.menu_item_feed_channel_list) {
             openFeedChannelsFragment(fm, groupId, groupName)
         } else if (item.itemId == R.id.action_search_feed) {

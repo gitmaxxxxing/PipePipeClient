@@ -232,7 +232,8 @@ data class Version(
 private fun parseVersion(versionStr: String): Version {
     val normalized = versionStr.removePrefix("v")
     val parts = normalized.split("-beta", limit = 2)
-    val mainPart = parts[0]
+    // fork builds are named e.g. 5.6.0-inbox.3
+    val mainPart = parts[0].substringBefore("-inbox")
 
     val mainParts = mainPart.split(".").map {
         it.toIntOrNull() ?: throw IllegalArgumentException("Invalid version part: $it")

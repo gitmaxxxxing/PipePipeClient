@@ -11,7 +11,8 @@ def keyStorePassword = System.getenv("KEY_STORE_PASSWORD")
 def signingKeyAlias = System.getenv("KEY_ALIAS")
 def signingKeyPassword = System.getenv("KEY_PASSWORD")
 def baseVersionCode = 1111
-def appVersionName = "5.6.0"
+// can be overridden by CI, e.g. VERSION_NAME=5.6.0-inbox.3
+def appVersionName = System.getenv("VERSION_NAME") ?: "5.6.0"
 def abiCodes = ['armeabi-v7a': 1, 'x86': 2, 'x86_64': 3, 'arm64-v8a': 4]
 def stableBuildConfigVersionCode =
         (100 * baseVersionCode) + abiCodes['armeabi-v7a']
@@ -79,7 +80,8 @@ android {
             }
             if (System.properties.containsKey('packageSuffix')) {
                 applicationIdSuffix System.getProperty('packageSuffix')
-                resValue "string", "app_name", "PipePipe " + System.getProperty('packageSuffix')
+                resValue "string", "app_name",
+                        System.getProperty('appName') ?: "PipePipe " + System.getProperty('packageSuffix')
             } else {
                 resValue "string", "app_name", "PipePipe"
             }
